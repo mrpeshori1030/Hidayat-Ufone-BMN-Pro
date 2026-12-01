@@ -1,0 +1,15 @@
+{
+  "status": "ON",
+  "offer": "Classic Offer",
+  "delay_min_ms": 3800,
+  "delay_max_ms": 5500,
+  "notice": "Welcome to Hidayat Ufone BMN Pro • All Series Active",
+  "presets": [
+    { "label": "0330-0337 + 9", "mode": "CODE9", "start": 90, "end": 99, "step": 1, "len": 2 },
+    { "label": "010101 -> 989898", "mode": "SEQ", "start": 10101, "end": 989898, "step": 10101, "len": 6 },
+    { "label": "0001212 -> 9998989", "mode": "SEQ", "start": 1212, "end": 9998989, "step": 101, "len": 7 },
+    { "label": "0101001 -> 9898998", "mode": "SEQ", "start": 101001, "end": 9898998, "step": 100, "len": 7 },
+    { "label": "0100101 -> 9899898", "mode": "SEQ", "start": 100101, "end": 9899898, "step": 10000, "len": 7 },
+    { "label": "0101222 -> 9898999", "mode": "SEQ", "start": 101222, "end": 9898999, "step": 111, "len": 7 }
+  ]
+}
