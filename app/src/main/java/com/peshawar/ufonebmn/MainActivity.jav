@@ -4,13 +4,18 @@ import android.annotation.SuppressLint;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -36,6 +41,7 @@ import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -48,14 +54,20 @@ public class MainActivity extends AppCompatActivity {
     private static final String CONFIG_URL = "https://raw.githubusercontent.com/mrpeshori1030/Hidayat-Ufone-BMN-Pro/main/config.json";
 
     private WebView webView;
-    private EditText etCustomDigits;
-    private Button btnHunt, btnToggleWeb, btnDateFilter;
-    private TextView tvStats, tvStatusBadge, tvLiveSeries, tvNoticeBanner, tvLockReason;
-    private LinearLayout listContainer, presetContainer, lockOverlay;
+    private EditText etCustomDigits, etSevenDigits, etUserName, etUserPhone;
+    private Button btnHunt, btnToggleWeb, btnDateFilter, btnWhatsAppAdmin, btnRenewTop;
+    private TextView tvStats, tvStatusBadge, tvLiveSeries, tvNoticeBanner, tvLockTitle, tvLockReason, tvDeviceBadge;
+    private LinearLayout listContainer, presetContainer, lockOverlay, registerOverlay;
 
     private String activeMode = "CODE9";
     private String selectedDateFilter = "ALL";
     private String targetOffer = "Classic Offer";
+    private String adminWhatsApp = "923359005000";
+    private String deviceId = "HDY-0000";
+    private String userName = "", userPhone = "";
+
+    private int trialDays = 7;
+    private int paidDaysGranted = 0;
     private int delayMin = 3800, delayMax = 5500;
     private boolean isHunting = false, isWebVisible = false, isAppLocked = false;
     private int totalScanned = 0;
@@ -77,7 +89,8 @@ public class MainActivity extends AppCompatActivity {
             if (!isHunting || isAppLocked) return;
             String query = getNextQuery();
             stepCounter++;
-            tvLiveSeries.setText("11-DIGIT SCAN: \"" + (query.isEmpty() ? "ALL" : query) + "\"  •  Step #" + stepCounter);
+            String modeLabel = "EXACT7".equals(activeMode) ? "7-DIGIT UNIVERSAL" : "11-DIGIT SCAN";
+            tvLiveSeries.setText(modeLabel + ": \"" + (query.isEmpty() ? "ALL" : query) + "\"  •  Loop #" + stepCounter);
             runUfoneScraperJS(query);
             int span = Math.max(500, delayMax - delayMin);
             handler.postDelayed(this, delayMin + random.nextInt(span));
@@ -98,18 +111,20 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         if (getSupportActionBar() != null) getSupportActionBar().hide();
 
+        initUserAndDevice();
+
         FrameLayout frameRoot = new FrameLayout(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#060D1A"));
-        root.setPadding(dp(10), dp(10), dp(10), dp(10));
+        root.setPadding(dp(10), dp(8), dp(10), dp(8));
 
         // HD SIM Card Header
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.VERTICAL);
         header.setBackground(box("#12233E", "#FF6B00", 12));
-        header.setPadding(dp(12), dp(8), dp(12), dp(8));
+        header.setPadding(dp(10), dp(7), dp(10), dp(7));
 
         LinearLayout titleRow = new LinearLayout(this);
         titleRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -126,12 +141,12 @@ public class MainActivity extends AppCompatActivity {
         TextView tvTitle = new TextView(this);
         tvTitle.setText("  HIDAYAT UFONE BMN PRO");
         tvTitle.setTextColor(Color.parseColor("#FF7A1A"));
-        tvTitle.setTextSize(16);
+        tvTitle.setTextSize(15);
         tvTitle.setTypeface(null, Typeface.BOLD);
         tvTitle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
 
         tvStatusBadge = new TextView(this);
-        tvStatusBadge.setText("● ONLINE");
+        tvStatusBadge.setText("● TRIAL");
         tvStatusBadge.setTextColor(Color.parseColor("#4ADE80"));
         tvStatusBadge.setTextSize(10);
         tvStatusBadge.setTypeface(null, Typeface.BOLD);
@@ -140,6 +155,25 @@ public class MainActivity extends AppCompatActivity {
         titleRow.addView(tvTitle);
         titleRow.addView(tvStatusBadge);
         header.addView(titleRow);
+
+        // User ID + Direct WhatsApp Renew Bar
+        LinearLayout idRow = rowLayout(dp(4), 0);
+        idRow.setGravity(Gravity.CENTER_VERTICAL);
+        tvDeviceBadge = new TextView(this);
+        tvDeviceBadge.setText("ID: " + deviceId + "  |  " + getRemainingLabel());
+        tvDeviceBadge.setTextColor(Color.parseColor("#38BDF8"));
+        tvDeviceBadge.setTextSize(10);
+        tvDeviceBadge.setTypeface(null, Typeface.BOLD);
+        tvDeviceBadge.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1f));
+
+        btnRenewTop = makeBtn("💬 WHATSAPP ADMIN", "#15803D", "#4ADE80", 9);
+        btnRenewTop.setLayoutParams(new LinearLayout.LayoutParams(-2, dp(26)));
+        btnRenewTop.setPadding(dp(8), 0, dp(8), 0);
+        btnRenewTop.setOnClickListener(v -> openWhatsAppAdmin("Assalam-o-Alaikum Hidayat Bhai! Mujhe Ufone BMN Pro ka 30-din ka package chahiye."));
+
+        idRow.addView(tvDeviceBadge);
+        idRow.addView(btnRenewTop);
+        header.addView(idRow);
 
         tvNoticeBanner = new TextView(this);
         tvNoticeBanner.setText("Classic Offer Locked • Safe Speed • 11-Digit Universal Match");
@@ -157,7 +191,7 @@ public class MainActivity extends AppCompatActivity {
         header.addView(tvStats);
 
         tvLiveSeries = new TextView(this);
-        tvLiveSeries.setText("Tap any Series button below or Start Auto Hunt");
+        tvLiveSeries.setText("Tap any Series button below or Search 7 Digits");
         tvLiveSeries.setTextColor(Color.parseColor("#38BDF8"));
         tvLiveSeries.setTextSize(10);
         header.addView(tvLiveSeries);
@@ -166,30 +200,72 @@ public class MainActivity extends AppCompatActivity {
         // Dynamic Cloud-Synced Preset Buttons Container
         presetContainer = new LinearLayout(this);
         presetContainer.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(-1, -2); pcLp.setMargins(0, dp(6), 0, dp(4));
+        LinearLayout.LayoutParams pcLp = new LinearLayout.LayoutParams(-1, -2); pcLp.setMargins(0, dp(5), 0, dp(3));
         presetContainer.setLayoutParams(pcLp);
         root.addView(presetContainer);
         loadDefaultPresets();
 
-        // Control Card
+        // Dedicated 7-Digit Exact Universal Finder Box
+        LinearLayout sevenCard = rowLayout(dp(2), dp(4));
+        sevenCard.setBackground(box("#172554", "#3B82F6", 9));
+        sevenCard.setPadding(dp(6), dp(5), dp(6), dp(5));
+
+        etSevenDigits = new EditText(this);
+        etSevenDigits.setHint("Poora 7-Digit Number likhein (e.g. 5551234)");
+        etSevenDigits.setInputType(InputType.TYPE_CLASS_NUMBER);
+        etSevenDigits.setFilters(new InputFilter[]{new InputFilter.LengthFilter(7)});
+        etSevenDigits.setHintTextColor(Color.parseColor("#93C5FD"));
+        etSevenDigits.setTextColor(Color.WHITE);
+        etSevenDigits.setTextSize(12);
+        etSevenDigits.setBackground(box("#0F172A", "#60A5FA", 7));
+        etSevenDigits.setPadding(dp(8), dp(6), dp(8), dp(6));
+        etSevenDigits.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1.4f));
+
+        Button btnSearch7 = makeBtn("🔍 7-DIGIT FINDER", "#2563EB", "#93C5FD", 10);
+        LinearLayout.LayoutParams s7Lp = new LinearLayout.LayoutParams(0, dp(36), 0.9f); s7Lp.setMargins(dp(5), 0, 0, 0);
+        btnSearch7.setLayoutParams(s7Lp);
+        btnSearch7.setOnClickListener(v -> {
+            String d7 = etSevenDigits.getText().toString().trim();
+            if (d7.length() != 7) {
+                Toast.makeText(this, "Meharbani karke pooray 7 digits likhein!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            activeMode = "EXACT7";
+            stepCounter = 0;
+            seqStart = Long.parseLong(d7);
+            seqCurrent = seqStart;
+            seqEnd = seqStart;
+            seqStep = 0;
+            seqLen = 7;
+            if (!isHunting) toggleHunt();
+            else {
+                handler.removeCallbacks(huntRunnable);
+                handler.post(huntRunnable);
+            }
+        });
+        sevenCard.addView(etSevenDigits);
+        sevenCard.addView(btnSearch7);
+        root.addView(sevenCard);
+
+        // Control Card (Custom Series + Start/Stop + Live Site)
         LinearLayout ctrlCard = new LinearLayout(this);
         ctrlCard.setOrientation(LinearLayout.VERTICAL);
-        ctrlCard.setBackground(box("#0F1D33", "#334155", 10));
-        ctrlCard.setPadding(dp(8), dp(8), dp(8), dp(8));
+        ctrlCard.setBackground(box("#0F1D33", "#334155", 9));
+        ctrlCard.setPadding(dp(7), dp(6), dp(7), dp(6));
 
         etCustomDigits = new EditText(this);
-        etCustomDigits.setHint("Custom Series likhein (11 digits mein kahin bhi pakrega)");
+        etCustomDigits.setHint("Ya Custom Series likhein (11 digits mein kahin bhi pakrega)");
         etCustomDigits.setInputType(InputType.TYPE_CLASS_NUMBER);
         etCustomDigits.setHintTextColor(Color.parseColor("#94A3B8"));
         etCustomDigits.setTextColor(Color.WHITE);
-        etCustomDigits.setTextSize(12);
-        etCustomDigits.setBackground(box("#162844", "#475569", 8));
-        etCustomDigits.setPadding(dp(10), dp(7), dp(10), dp(7));
+        etCustomDigits.setTextSize(11);
+        etCustomDigits.setBackground(box("#162844", "#475569", 7));
+        etCustomDigits.setPadding(dp(8), dp(5), dp(8), dp(5));
         ctrlCard.addView(etCustomDigits);
 
-        LinearLayout actRow = rowLayout(dp(6), 0);
+        LinearLayout actRow = rowLayout(dp(5), 0);
         btnHunt = makeBtn("▶ START AUTO HUNT", "#16A34A", "#4ADE80", 12);
-        btnHunt.setLayoutParams(new LinearLayout.LayoutParams(0, dp(38), 1.5f));
+        btnHunt.setLayoutParams(new LinearLayout.LayoutParams(0, dp(36), 1.5f));
         btnHunt.setOnClickListener(v -> {
             if (!isHunting) {
                 String txt = etCustomDigits.getText().toString().trim();
@@ -199,7 +275,7 @@ public class MainActivity extends AppCompatActivity {
         });
 
         btnToggleWeb = makeBtn("LIVE SITE", "#1E3A5F", "#38BDF8", 10);
-        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(0, dp(38), 0.7f); wLp.setMargins(dp(5), 0, 0, 0);
+        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(0, dp(36), 0.7f); wLp.setMargins(dp(5), 0, 0, 0);
         btnToggleWeb.setLayoutParams(wLp);
         btnToggleWeb.setOnClickListener(v -> {
             isWebVisible = !isWebVisible;
@@ -225,13 +301,13 @@ public class MainActivity extends AppCompatActivity {
                 webView.evaluateJavascript("document.querySelectorAll('div,button,span,a,label').forEach(e=>{var t=(e.innerText||'').trim();if(t.indexOf('" + targetOffer + "')===0||t==='Anywhere')e.click();});", null);
             }
         });
-        LinearLayout.LayoutParams webLp = new LinearLayout.LayoutParams(-1, dp(170)); webLp.setMargins(0, dp(6), 0, 0);
+        LinearLayout.LayoutParams webLp = new LinearLayout.LayoutParams(-1, dp(160)); webLp.setMargins(0, dp(5), 0, 0);
         webView.setLayoutParams(webLp);
         webView.setVisibility(View.GONE);
         root.addView(webView);
 
         // Date-Wise History Filter
-        LinearLayout dateRow = rowLayout(dp(6), dp(4));
+        LinearLayout dateRow = rowLayout(dp(5), dp(4));
         btnDateFilter = makeBtn("📅 DATE HISTORY: ALL DATES (TAP TO FILTER)", "#1E293B", "#38BDF8", 10);
         btnDateFilter.setOnClickListener(v -> cycleDateFilter());
         dateRow.addView(btnDateFilter);
@@ -239,7 +315,7 @@ public class MainActivity extends AppCompatActivity {
 
         // Saved List
         ScrollView scroll = new ScrollView(this);
-        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(-1, 0, 1f); scLp.setMargins(0, 0, 0, dp(6));
+        LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(-1, 0, 1f); scLp.setMargins(0, 0, 0, dp(5));
         scroll.setLayoutParams(scLp);
         listContainer = new LinearLayout(this);
         listContainer.setOrientation(LinearLayout.VERTICAL);
@@ -250,11 +326,11 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout botRow = rowLayout(0, 0);
         Button btnCopyAll = makeBtn("COPY ALL FOR WHATSAPP", "#FF7A1A", "#FDBA74", 11);
         btnCopyAll.setTextColor(Color.BLACK);
-        btnCopyAll.setLayoutParams(new LinearLayout.LayoutParams(0, dp(40), 1.6f));
+        btnCopyAll.setLayoutParams(new LinearLayout.LayoutParams(0, dp(38), 1.6f));
         btnCopyAll.setOnClickListener(v -> copyAll());
 
         Button btnClear = makeBtn("CLEAR", "#7F1D1D", "#EF4444", 11);
-        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(40), 0.5f); clLp.setMargins(dp(5), 0, 0, 0);
+        LinearLayout.LayoutParams clLp = new LinearLayout.LayoutParams(0, dp(38), 0.5f); clLp.setMargins(dp(5), 0, 0, 0);
         btnClear.setLayoutParams(clLp);
         btnClear.setOnClickListener(v -> {
             savedNumbers.clear(); savedDates.clear(); savedTags.clear(); seenNumbers.clear(); totalScanned = 0;
@@ -266,38 +342,216 @@ public class MainActivity extends AppCompatActivity {
 
         frameRoot.addView(root);
 
-        // Emergency Remote Lock Overlay
+        // First-Time User Registration Overlay (Name + WhatsApp + Auto Send ID to Admin)
+        registerOverlay = new LinearLayout(this);
+        registerOverlay.setOrientation(LinearLayout.VERTICAL);
+        registerOverlay.setGravity(Gravity.CENTER);
+        registerOverlay.setBackgroundColor(Color.parseColor("#FA060D1A"));
+        registerOverlay.setPadding(dp(22), dp(22), dp(22), dp(22));
+        registerOverlay.setClickable(true);
+
+        TextView regTitle = new TextView(this);
+        regTitle.setText("SIM • HIDAYAT UFONE BMN PRO");
+        regTitle.setTextColor(Color.parseColor("#FF7A1A"));
+        regTitle.setTextSize(19);
+        regTitle.setTypeface(null, Typeface.BOLD);
+        regTitle.setGravity(Gravity.CENTER);
+
+        TextView regSub = new TextView(this);
+        regSub.setText("7 Din Ka Free Trial Shuru Karne Ke Liye Apna Naam aur WhatsApp Number Likhein\n(Aapki Device ID: " + deviceId + ")");
+        regSub.setTextColor(Color.parseColor("#F5D06F"));
+        regSub.setTextSize(12);
+        regSub.setGravity(Gravity.CENTER);
+        regSub.setPadding(0, dp(10), 0, dp(16));
+
+        etUserName = new EditText(this);
+        etUserName.setHint("Apna Poora Naam Likhein");
+        etUserName.setHintTextColor(Color.parseColor("#94A3B8"));
+        etUserName.setTextColor(Color.WHITE);
+        etUserName.setBackground(box("#12233E", "#FF6B00", 8));
+        etUserName.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams rnLp = new LinearLayout.LayoutParams(-1, -2); rnLp.setMargins(0, 0, 0, dp(10));
+        etUserName.setLayoutParams(rnLp);
+
+        etUserPhone = new EditText(this);
+        etUserPhone.setHint("Apna WhatsApp Number Likhein (03...)");
+        etUserPhone.setInputType(InputType.TYPE_CLASS_PHONE);
+        etUserPhone.setHintTextColor(Color.parseColor("#94A3B8"));
+        etUserPhone.setTextColor(Color.WHITE);
+        etUserPhone.setBackground(box("#12233E", "#FF6B00", 8));
+        etUserPhone.setPadding(dp(12), dp(10), dp(12), dp(10));
+        LinearLayout.LayoutParams rpLp = new LinearLayout.LayoutParams(-1, -2); rpLp.setMargins(0, 0, 0, dp(16));
+        etUserPhone.setLayoutParams(rpLp);
+
+        Button btnStartTrial = makeBtn("▶ START 7-DAY FREE TRIAL", "#16A34A", "#4ADE80", 13);
+        btnStartTrial.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(44)));
+        btnStartTrial.setOnClickListener(v -> {
+            String n = etUserName.getText().toString().trim();
+            String p = etUserPhone.getText().toString().trim();
+            if (n.isEmpty() || p.length() < 10) {
+                Toast.makeText(this, "Apna sahi Naam aur WhatsApp number likhein!", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            userName = n;
+            userPhone = p;
+            saveIdentityBackup();
+            registerOverlay.setVisibility(View.GONE);
+            evaluateAccessLock();
+            openWhatsAppAdmin("Assalam-o-Alaikum Hidayat Bhai! Maine Ufone BMN Pro install ki hai (7-Day Free Trial).");
+        });
+
+        registerOverlay.addView(regTitle);
+        registerOverlay.addView(regSub);
+        registerOverlay.addView(etUserName);
+        registerOverlay.addView(etUserPhone);
+        registerOverlay.addView(btnStartTrial);
+        registerOverlay.setVisibility(userName.isEmpty() ? View.VISIBLE : View.GONE);
+        frameRoot.addView(registerOverlay);
+
+        // Lock / Trial Expired Overlay with Direct WhatsApp Button
         lockOverlay = new LinearLayout(this);
         lockOverlay.setOrientation(LinearLayout.VERTICAL);
         lockOverlay.setGravity(Gravity.CENTER);
-        lockOverlay.setBackgroundColor(Color.parseColor("#F5050A14"));
+        lockOverlay.setBackgroundColor(Color.parseColor("#FA050A14"));
         lockOverlay.setPadding(dp(24), dp(24), dp(24), dp(24));
         lockOverlay.setClickable(true);
         lockOverlay.setVisibility(View.GONE);
 
-        TextView lockTitle = new TextView(this);
-        lockTitle.setText("⛔ APP LOCKED BY HIDAYAT ADMIN");
-        lockTitle.setTextColor(Color.parseColor("#EF4444"));
-        lockTitle.setTextSize(19);
-        lockTitle.setTypeface(null, Typeface.BOLD);
-        lockTitle.setGravity(Gravity.CENTER);
+        tvLockTitle = new TextView(this);
+        tvLockTitle.setText("⛔ AAPKA 7-DAY FREE TRIAL KHATAM HO GAYA HAI");
+        tvLockTitle.setTextColor(Color.parseColor("#EF4444"));
+        tvLockTitle.setTextSize(18);
+        tvLockTitle.setTypeface(null, Typeface.BOLD);
+        tvLockTitle.setGravity(Gravity.CENTER);
 
         tvLockReason = new TextView(this);
-        tvLockReason.setText("Yeh application filhal admin ki taraf se band ki gayi hai.\nDubara chalu hone par khud khul jayegi.");
+        tvLockReason.setText("Mahana (30 Din) Activation ke liye neeche WhatsApp button dabayein aur apni ID bhejein:\n\nDevice ID: " + deviceId);
         tvLockReason.setTextColor(Color.WHITE);
         tvLockReason.setTextSize(13);
         tvLockReason.setGravity(Gravity.CENTER);
-        tvLockReason.setPadding(0, dp(12), 0, 0);
+        tvLockReason.setPadding(0, dp(14), 0, dp(20));
 
-        lockOverlay.addView(lockTitle);
+        btnWhatsAppAdmin = makeBtn("💬 WHATSAPP HIDAYAT ADMIN (+923359005000)", "#16A34A", "#4ADE80", 12);
+        btnWhatsAppAdmin.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(48)));
+        btnWhatsAppAdmin.setOnClickListener(v -> openWhatsAppAdmin("Assalam-o-Alaikum Hidayat Bhai! Mera Free Trial khatam ho gaya hai, meharbani karke meri ID ko 30 din ke liye chalu kar dein."));
+
+        Button btnCopyId = makeBtn("📋 COPY MY ID (" + deviceId + ")", "#1E3A5F", "#38BDF8", 11);
+        LinearLayout.LayoutParams ciLp = new LinearLayout.LayoutParams(-1, dp(40)); ciLp.setMargins(0, dp(10), 0, 0);
+        btnCopyId.setLayoutParams(ciLp);
+        btnCopyId.setOnClickListener(v -> copyText(deviceId, "Device ID Copied: " + deviceId));
+
+        lockOverlay.addView(tvLockTitle);
         lockOverlay.addView(tvLockReason);
+        lockOverlay.addView(btnWhatsAppAdmin);
+        lockOverlay.addView(btnCopyId);
         frameRoot.addView(lockOverlay);
 
         setContentView(frameRoot);
         loadPermanentBackup();
         refreshUI();
+        evaluateAccessLock();
         webView.loadUrl("https://www.ufone.com/BMN/");
         handler.post(remoteSyncRunnable);
+    }
+
+    @SuppressLint("HardwareIds")
+    private void initUserAndDevice() {
+        String androidId = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (androidId == null || androidId.isEmpty()) androidId = "PESHAWAR99";
+        int hash = Math.abs(androidId.hashCode()) % 9000 + 1000;
+        deviceId = "HDY-" + hash;
+
+        SharedPreferences sp = getSharedPreferences("HidayatBMNPro", MODE_PRIVATE);
+        userName = sp.getString("user_name", "");
+        userPhone = sp.getString("user_phone", "");
+        long firstInstall = sp.getLong("first_install_ms", 0L);
+
+        // Also check external backup so uninstalling cannot reset 7-day trial
+        try {
+            File f = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Hidayat_BMN_Identity.json");
+            if (f.exists()) {
+                FileInputStream fis = new FileInputStream(f);
+                byte[] b = new byte[(int) f.length()];
+                fis.read(b);
+                fis.close();
+                JSONObject o = new JSONObject(new String(b, "UTF-8"));
+                if (userName.isEmpty()) userName = o.optString("name", "");
+                if (userPhone.isEmpty()) userPhone = o.optString("phone", "");
+                long savedTime = o.optLong("install_ms", 0L);
+                if (savedTime > 0 && (firstInstall == 0L || savedTime < firstInstall)) firstInstall = savedTime;
+            }
+        } catch (Exception ignored) {}
+
+        if (firstInstall == 0L) firstInstall = System.currentTimeMillis();
+        sp.edit().putLong("first_install_ms", firstInstall).apply();
+        saveIdentityBackup();
+    }
+
+    private void saveIdentityBackup() {
+        try {
+            SharedPreferences sp = getSharedPreferences("HidayatBMNPro", MODE_PRIVATE);
+            long firstInstall = sp.getLong("first_install_ms", System.currentTimeMillis());
+            sp.edit().putString("user_name", userName).putString("user_phone", userPhone).apply();
+
+            JSONObject o = new JSONObject();
+            o.put("id", deviceId);
+            o.put("name", userName);
+            o.put("phone", userPhone);
+            o.put("install_ms", firstInstall);
+            File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS);
+            if (!dir.exists()) dir.mkdirs();
+            FileOutputStream fos = new FileOutputStream(new File(dir, "Hidayat_BMN_Identity.json"));
+            fos.write(o.toString().getBytes("UTF-8"));
+            fos.close();
+        } catch (Exception ignored) {}
+    }
+
+    private String getRemainingLabel() {
+        if (paidDaysGranted > 0) return "VIP ACTIVE (" + paidDaysGranted + " Days)";
+        long firstInstall = getSharedPreferences("HidayatBMNPro", MODE_PRIVATE).getLong("first_install_ms", System.currentTimeMillis());
+        long elapsedDays = (System.currentTimeMillis() - firstInstall) / (1000L * 60 * 60 * 24);
+        long left = Math.max(0, trialDays - elapsedDays);
+        return left > 0 ? ("FREE TRIAL: " + left + " Days Left") : "TRIAL EXPIRED";
+    }
+
+    private void evaluateAccessLock() {
+        tvDeviceBadge.setText("ID: " + deviceId + "  |  " + getRemainingLabel());
+        if (paidDaysGranted > 0) {
+            isAppLocked = false;
+            lockOverlay.setVisibility(View.GONE);
+            tvStatusBadge.setText(isHunting ? "● HUNTING" : "● VIP ACTIVE");
+            tvStatusBadge.setTextColor(Color.parseColor("#4ADE80"));
+            return;
+        }
+        long firstInstall = getSharedPreferences("HidayatBMNPro", MODE_PRIVATE).getLong("first_install_ms", System.currentTimeMillis());
+        long elapsedDays = (System.currentTimeMillis() - firstInstall) / (1000L * 60 * 60 * 24);
+        if (elapsedDays >= trialDays) {
+            isAppLocked = true;
+            if (isHunting) toggleHunt();
+            tvLockTitle.setText("⛔ AAPKA " + trialDays + "-DAY FREE TRIAL KHATAM HO GAYA HAI");
+            tvLockReason.setText("Naam: " + userName + "\nDevice ID: " + deviceId + "\n\nMahana (30 Din) package chalu karwane ke liye neeche WhatsApp button dabayein:");
+            btnWhatsAppAdmin.setText("💬 WHATSAPP HIDAYAT ADMIN (+" + adminWhatsApp + ")");
+            lockOverlay.setVisibility(View.VISIBLE);
+            tvStatusBadge.setText("● EXPIRED");
+            tvStatusBadge.setTextColor(Color.parseColor("#EF4444"));
+        } else {
+            isAppLocked = false;
+            lockOverlay.setVisibility(View.GONE);
+            tvStatusBadge.setText(isHunting ? "● HUNTING" : "● TRIAL");
+            tvStatusBadge.setTextColor(Color.parseColor("#4ADE80"));
+        }
+    }
+
+    private void openWhatsAppAdmin(String customMsg) {
+        try {
+            String fullMsg = customMsg + "\n\n*Naam:* " + (userName.isEmpty() ? "New User" : userName)
+                    + "\n*Mobile:* " + (userPhone.isEmpty() ? "N/A" : userPhone)
+                    + "\n*Device ID:* " + deviceId;
+            String url = "https://api.whatsapp.com/send?phone=" + adminWhatsApp + "&text=" + URLEncoder.encode(fullMsg, "UTF-8");
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            copyText(deviceId, "WhatsApp nahi khula — ID copy ho gayi hai: " + deviceId);
+        }
     }
 
     private void loadDefaultPresets() {
@@ -358,27 +612,34 @@ public class MainActivity extends AppCompatActivity {
 
                 final JSONObject cfg = new JSONObject(sb.toString());
                 final String status = cfg.optString("status", "ON").trim().toUpperCase();
+                final String wa = cfg.optString("whatsapp", "923359005000").trim();
+                final int trDays = cfg.optInt("trial_days", 7);
                 final String notice = cfg.optString("notice", "");
                 targetOffer = cfg.optString("offer", "Classic Offer");
                 delayMin = cfg.optInt("delay_min_ms", 3800);
                 delayMax = cfg.optInt("delay_max_ms", 5500);
+                final JSONObject usersObj = cfg.optJSONObject("users");
                 final JSONArray presets = cfg.optJSONArray("presets");
 
                 handler.post(() -> {
+                    if (!wa.isEmpty()) adminWhatsApp = wa;
+                    trialDays = trDays;
                     if (!notice.isEmpty()) tvNoticeBanner.setText(notice);
                     if (presets != null && presets.length() > 0) renderPresetButtons(presets);
+
+                    paidDaysGranted = (usersObj != null) ? usersObj.optInt(deviceId, 0) : 0;
 
                     if ("OFF".equals(status)) {
                         isAppLocked = true;
                         if (isHunting) toggleHunt();
+                        tvLockTitle.setText("⛔ APP LOCKED BY HIDAYAT ADMIN");
+                        tvLockReason.setText("Yeh application filhal admin ki taraf se band ki gayi hai.\nDubara chalu hone par khud khul jayegi.\n\nDevice ID: " + deviceId);
+                        btnWhatsAppAdmin.setText("💬 WHATSAPP HIDAYAT ADMIN (+" + adminWhatsApp + ")");
                         lockOverlay.setVisibility(View.VISIBLE);
                         tvStatusBadge.setText("● LOCKED");
                         tvStatusBadge.setTextColor(Color.parseColor("#EF4444"));
                     } else {
-                        isAppLocked = false;
-                        lockOverlay.setVisibility(View.GONE);
-                        tvStatusBadge.setText(isHunting ? "● HUNTING" : "● ONLINE");
-                        tvStatusBadge.setTextColor(Color.parseColor("#4ADE80"));
+                        evaluateAccessLock();
                     }
                 });
             } catch (Exception ignored) {}
@@ -396,6 +657,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String getNextQuery() {
+        if ("EXACT7".equals(activeMode)) return padZeros(seqStart, 7);
         if (seqCurrent > seqEnd) seqCurrent = seqStart;
         String q = padZeros(seqCurrent, seqLen);
         seqCurrent += seqStep;
@@ -420,7 +682,7 @@ public class MainActivity extends AppCompatActivity {
         } else {
             btnHunt.setText("▶ START AUTO HUNT");
             btnHunt.setBackground(box("#16A34A", "#4ADE80", 10));
-            tvStatusBadge.setText("● ONLINE");
+            evaluateAccessLock();
             handler.removeCallbacks(huntRunnable);
         }
     }
@@ -482,6 +744,11 @@ public class MainActivity extends AppCompatActivity {
                                     matched = true;
                                     tag = c + "-9";
                                 }
+                            }
+                        } else if ("EXACT7".equals(activeMode)) {
+                            if (full11.contains(searchedSeries)) {
+                                matched = true;
+                                tag = "7-Digit Match: " + searchedSeries;
                             }
                         } else {
                             if (searchedSeries.isEmpty() || full11.contains(searchedSeries)) {
@@ -599,76 +866,4 @@ public class MainActivity extends AppCompatActivity {
         try {
             String raw = getSharedPreferences("HidayatBMNPro", MODE_PRIVATE).getString("bmn_data", "");
             if (raw.isEmpty() || raw.equals("[]")) {
-                File f = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Hidayat_Ufone_BMN_Pro_Backup.json");
-                if (f.exists()) {
-                    FileInputStream fis = new FileInputStream(f);
-                    byte[] data = new byte[(int) f.length()];
-                    fis.read(data);
-                    fis.close();
-                    raw = new String(data, "UTF-8");
-                }
-            }
-            if (!raw.isEmpty()) {
-                JSONArray a = new JSONArray(raw);
-                for (int i = 0; i != a.length(); i++) {
-                    JSONObject o = a.getJSONObject(i);
-                    String n = o.getString("n");
-                    if (!seenNumbers.contains(n)) {
-                        seenNumbers.add(n);
-                        savedNumbers.add(n);
-                        savedDates.add(o.optString("d", "Saved"));
-                        savedTags.add(o.optString("t", "BMN"));
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-    }
-
-    private void copyAll() {
-        if (savedNumbers.isEmpty()) { Toast.makeText(this, "Abhi koi number jama nahi hua", Toast.LENGTH_SHORT).show(); return; }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i != savedNumbers.size(); i++) {
-            String dt = String.valueOf(savedDates.get(i));
-            if (!"ALL".equals(selectedDateFilter) && !selectedDateFilter.equals(dt)) continue;
-            sb.append(savedNumbers.get(i)).append(" (").append(dt).append(")\n");
-        }
-        copyText(sb.toString(), "Numbers Copied! WhatsApp par paste karein");
-    }
-
-    private void copyText(String txt, String msg) {
-        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        if (cm != null) { cm.setPrimaryClip(ClipData.newPlainText("Hidayat BMN", txt)); Toast.makeText(this, msg, Toast.LENGTH_SHORT).show(); }
-    }
-
-    private LinearLayout rowLayout(int top, int bot) {
-        LinearLayout l = new LinearLayout(this);
-        l.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.setMargins(0, top, 0, bot);
-        l.setLayoutParams(lp);
-        return l;
-    }
-
-    private Button makeBtn(String txt, String fill, String stroke, int sz) {
-        Button b = new Button(this);
-        b.setText(txt); b.setTextColor(Color.WHITE); b.setTextSize(sz); b.setTypeface(null, Typeface.BOLD);
-        b.setBackground(box(fill, stroke, 8));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(36), 1f); lp.setMargins(dp(2), 0, dp(2), 0);
-        b.setLayoutParams(lp);
-        return b;
-    }
-
-    private GradientDrawable box(String fill, String stroke, int r) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(Color.parseColor(fill)); g.setStroke(dp(1), Color.parseColor(stroke)); g.setCornerRadius(dp(r));
-        return g;
-    }
-
-    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
-
-    @Override
-    protected void onDestroy() {
-        handler.removeCallbacks(huntRunnable);
-        handler.removeCallbacks(remoteSyncRunnable);
-        super.onDestroy();
-    }
-}
+                File f = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "Hidayat_Ufone_
