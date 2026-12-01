@@ -6,17 +6,15 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_hidayat_logo"
+        android:hardwareAccelerated="true"
+        android:icon="@android:drawable/stat_sys_phone_call"
         android:label="Hidayat Ufone BMN Pro"
-        android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
-        android:theme="@android:style/Theme.NoTitleBar">
+        android:usesCleartextTraffic="true">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:screenOrientation="portrait"
-            android:windowSoftInputMode="adjustResize">
+            android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
