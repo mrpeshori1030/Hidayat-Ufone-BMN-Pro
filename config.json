@@ -1,9 +1,14 @@
 {
   "status": "ON",
+  "whatsapp": "923359005000",
+  "trial_days": 7,
   "offer": "Classic Offer",
   "delay_min_ms": 3800,
   "delay_max_ms": 5500,
-  "notice": "Welcome to Hidayat Ufone BMN Pro • All Series Active",
+  "notice": "Welcome to Hidayat Ufone BMN Pro • 7-Digit & All Series Active",
+  "users": {
+    "HDY-1001": 30
+  },
   "presets": [
     { "label": "0330-0337 + 9", "mode": "CODE9", "start": 90, "end": 99, "step": 1, "len": 2 },
     { "label": "010101 -> 989898", "mode": "SEQ", "start": 10101, "end": 989898, "step": 10101, "len": 6 },
