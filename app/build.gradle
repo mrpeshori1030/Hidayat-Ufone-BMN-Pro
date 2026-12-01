@@ -4,27 +4,33 @@ plugins {
 
 android {
     namespace 'com.peshawar.ufonebmn'
-    compileSdk 35
+    compileSdk 34
 
     defaultConfig {
         applicationId "com.peshawar.ufonebmn"
-        minSdk 21
-        targetSdk 35
-        versionCode 1
-        versionName "1.0"
+        minSdk 24
+        targetSdk 34
+        versionCode 2
+        versionName "2.0"
+        vectorDrawables.useSupportLibrary = true
     }
 
     buildTypes {
         release {
             minifyEnabled false
+            shrinkResources false
+        }
+        debug {
+            minifyEnabled false
+            shrinkResources false
         }
     }
+
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
     }
 }
 
 dependencies {
-    implementation 'androidx.appcompat:appcompat:1.6.1'
 }
